@@ -44,7 +44,7 @@ function shapeLiner(geometry: BufferGeometry, fill: number, film: boolean) {
     [0, floor], [.88, floor], [1, floor + (y - floor) * .23],
     [1, shoulder - .008], [.94, shoulder], [.54, shoulder + (film ? .04 * fill : .006)],
     [film ? .054 / width : .12, film ? mouth - .125 : y + .012],
-    [0, film ? mouth - .025 : y + .012],
+    [0, film ? mouth - .125 : y + .012],
   ];
   const positions = geometry.getAttribute('position');
   const exponent = MathUtils.lerp(.72, .20, fill);
@@ -109,7 +109,7 @@ export function FillingSimulation({ lab, dispatch, walking }: { lab: Lab; dispat
       const dy = position.y - start.y;
       if (stage === 'connect') {
         travel.current = MathUtils.clamp(parked + dy, fillPort + .038, parked + .10);
-        if (travel.current <= mouth + .058) advance();
+        if (travel.current <= fillPort + .058) advance();
       } else if (stage === 'full') {
         travel.current = MathUtils.clamp(fillPort + .038 + dy, fillPort + .038, parked);
         if (travel.current >= fillPort + .22) advance();
