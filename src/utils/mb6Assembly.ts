@@ -112,7 +112,7 @@ export function reduceLab(state: Lab, action: Action): Lab {
       connect: ['filling', 'Mangueira conectada. Enchendo com purê de tomate…'],
       filling: ['full', 'Saco cheio. Segure o terminal e levante a mangueira para desconectar.'],
       full: ['cap', 'Leve a tampa plástica ao bocal azul para fechar.'],
-      cap: ['sealed', 'Envase concluído. Bocal fechado.'],
+      cap: ['sealed', 'Tampa plástica colocada. Feche o MB6 com a tampa metálica.'],
       sealed: null,
     } as const;
     const step = next[state.filling];
@@ -123,7 +123,8 @@ export function reduceLab(state: Lab, action: Action): Lab {
   if (action.type === 'select') return state.boxes.some(b => b.id === action.id) ? { ...state, selected: action.id } : state;
   const fail = (message: string) => ({ ...state, message });
   if (state.filling && (['add', 'move', 'drop', 'stack', 'unstack'].includes(action.type)
-    || (state.filling !== 'assembly' && ['lid', 'wall', 'lever'].includes(action.type)))) return state;
+    || (state.filling !== 'assembly' && ['wall', 'lever'].includes(action.type))
+    || (state.filling !== 'assembly' && state.filling !== 'sealed' && action.type === 'lid'))) return state;
   if (action.type === 'add') {
     if (state.boxes.length >= 2) return fail('O laboratório permite duas caixas.');
     const first = state.boxes[0];
@@ -137,6 +138,9 @@ export function reduceLab(state: Lab, action: Action): Lab {
     const result = { ...state, boxes: state.boxes.map(box => box.id === b.id ? next : box), message };
     if (state.filling === 'assembly' && !next.lid && next.walls.every(Boolean) && next.locks.every(Boolean)) {
       return { ...result, filling: 'lowering', message: 'Quatro ferrolhos fechados. A mangueira está descendo.' };
+    }
+    if (state.filling === 'sealed' && next.lid) {
+      return { ...result, filling: undefined, message: 'Envase concluído. MB6 fechado com a tampa metálica.' };
     }
     return next.id === 1 && ready(next) && state.boxes.length === 1 ? reduceLab(result, { type: 'add' }) : result;
   };
