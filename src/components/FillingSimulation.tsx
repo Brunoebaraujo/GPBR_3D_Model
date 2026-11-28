@@ -1,4 +1,4 @@
-import { useEffect, useMemo, useRef } from 'react';
+import { useEffect, useMemo, useRef, useState } from 'react';
 import { useFrame, useThree } from '@react-three/fiber';
 import { BufferAttribute, BufferGeometry, DoubleSide, MathUtils, Vector3, type Group } from 'three';
 import { MB6, type Action, type Lab } from '../utils/mb6Assembly';
@@ -9,6 +9,7 @@ import { PanelText, TouchButton } from './TouchButton';
 const interior = MB6_CONTAINER.internalDimensions;
 const floor = MB6.h - interior.height / 1000;
 const mouth = MB6.h - .015;
+const fillPort = mouth - .10;
 const parked = mouth + .32;
 const nozzleHeight = .14;
 const sides = 64;
@@ -35,15 +36,15 @@ function linerGeometry() {
 }
 
 function shapeLiner(geometry: BufferGeometry, fill: number, film: boolean) {
-  const y = MathUtils.lerp(floor + .035, mouth - .10, fill);
+  const y = MathUtils.lerp(floor + .035, mouth - .20, fill);
   const width = MathUtils.lerp(.32, interior.width / 2000 - .011, fill);
   const depth = MathUtils.lerp(.34, interior.depth / 2000 - .011, fill);
   const shoulder = film ? MathUtils.lerp(floor + .06, y + .01, fill) : y;
   const profile = [
     [0, floor], [.88, floor], [1, floor + (y - floor) * .23],
     [1, shoulder - .008], [.94, shoulder], [.54, shoulder + (film ? .04 * fill : .006)],
-    [film ? .054 / width : .12, film ? mouth - .025 : y + .012],
-    [0, film ? mouth - .025 : y + .012],
+    [film ? .054 / width : .12, film ? mouth - .125 : y + .012],
+    [0, film ? mouth - .125 : y + .012],
   ];
   const positions = geometry.getAttribute('position');
   const exponent = MathUtils.lerp(.72, .20, fill);
@@ -80,6 +81,7 @@ export function FillingSimulation({ lab, dispatch, walking }: { lab: Lab; dispat
   const { gl, camera } = useThree();
   const stage = lab.filling;
   const { x, z } = lab.boxes[0].pose;
+  const [hoseRetracted, setHoseRetracted] = useState(false);
   const nozzle = useRef<Group>(null);
   const cap = useRef<Group>(null);
   const capOffset = useMemo(() => new Vector3(), []);
@@ -93,28 +95,28 @@ export function FillingSimulation({ lab, dispatch, walking }: { lab: Lab; dispat
   const film = useMemo(() => linerGeometry(), []);
   const puree = useMemo(() => linerGeometry(), []);
   useEffect(() => () => { film.dispose(); puree.dispose(); }, [film, puree]);
-  useEffect(() => { requested.current = false; }, [stage]);
+  useEffect(() => { requested.current = false; setHoseRetracted(false); }, [stage]);
 
   const advance = () => {
     if (currentStage.current !== stage || requested.current) return;
     requested.current = true;
     dispatch({ type: 'advance-filling' });
   };
-  const target = new Vector3(x, mouth + .038, z);
+  const target = new Vector3(x, fillPort + .038, z);
   const grabNozzle = (start: Vector3): FillingGrab => ({
     move: position => {
       if (currentStage.current !== stage) return;
       const dy = position.y - start.y;
       if (stage === 'connect') {
-        travel.current = MathUtils.clamp(parked + dy, mouth + .038, parked + .10);
-        if (travel.current <= mouth + .058) advance();
+        travel.current = MathUtils.clamp(parked + dy, fillPort + .038, parked + .10);
+        if (travel.current <= fillPort + .058) advance();
       } else if (stage === 'full') {
-        travel.current = MathUtils.clamp(mouth + .038 + dy, mouth + .038, parked);
-        if (travel.current >= mouth + .22) advance();
+        travel.current = MathUtils.clamp(fillPort + .038 + dy, fillPort + .038, parked);
+        if (travel.current >= fillPort + .22) advance();
       }
     },
     release: () => {
-      if (currentStage.current === stage && !requested.current) travel.current = stage === 'connect' ? parked : mouth + .038;
+      if (currentStage.current === stage && !requested.current) travel.current = stage === 'connect' ? parked : fillPort + .038;
     },
   });
   const grabCap = (): FillingGrab => ({
@@ -132,7 +134,7 @@ export function FillingSimulation({ lab, dispatch, walking }: { lab: Lab; dispat
       if (travel.current === parked) advance();
     }
     if (stage === 'filling') {
-      travel.current = mouth + .038;
+      travel.current = fillPort + .038;
       volume.current = Math.min(1, volume.current + dt / 7);
       if (volume.current === 1) advance();
     }
@@ -141,7 +143,10 @@ export function FillingSimulation({ lab, dispatch, walking }: { lab: Lab; dispat
       cap.current.position.copy(camera.localToWorld(capOffset.set(.27, -.20, -.7)));
       cap.current.quaternion.copy(camera.quaternion);
     }
-    if (stage === 'cap') travel.current = mouth - nozzleHeight - .02;
+    if (stage === 'cap') {
+      travel.current = Math.min(parked, travel.current + dt * 3);
+      if (travel.current >= parked - .001 && !hoseRetracted) setHoseRetracted(true);
+    }
     if (stage === 'sealed') travel.current = Math.min(WAREHOUSE.height - .25, travel.current + dt * 3);
     if (nozzle.current) nozzle.current.position.y = travel.current;
     if (cable.current) {
@@ -176,10 +181,10 @@ export function FillingSimulation({ lab, dispatch, walking }: { lab: Lab; dispat
       {stage !== 'lowering' && stage !== 'connect' && <mesh geometry={puree} frustumCulled={false} raycast={ignoreRay}>
         <meshStandardMaterial color="#ab2517" roughness={.43} side={DoubleSide}/>
       </mesh>}
-      <group position={[0,mouth,0]} userData={stage === 'cap' ? {
+      <group position={[0,fillPort,0]} userData={stage === 'cap' && hoseRetracted ? {
         desktopGesture: { hint:'Mire no bocal e solte o botão esquerdo para colocar a tampa.', hover:()=>undefined, finish:advance },
       } : undefined} onClick={event => {
-        if (stage !== 'cap' || walking || gl.xr.isPresenting) return;
+        if (stage !== 'cap' || !hoseRetracted || walking || gl.xr.isPresenting) return;
         event.stopPropagation();
         advance();
       }}>
@@ -209,6 +214,6 @@ export function FillingSimulation({ lab, dispatch, walking }: { lab: Lab; dispat
         </mesh>)}
       </group>
     </group>}
-    {stage === 'cap' && <group name="mb6-filling-hand-cap" ref={cap} visible={false} userData={{ xrFillingGrab: grabCap, xrIgnoreRay: true }}><Cap/></group>}
+    {stage === 'cap' && hoseRetracted && <group name="mb6-filling-hand-cap" ref={cap} visible={false} userData={{ xrFillingGrab: grabCap, xrIgnoreRay: true }}><Cap/></group>}
   </>;
 }
