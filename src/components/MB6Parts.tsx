@@ -65,7 +65,7 @@ function RFIDTag() {
     return new CanvasTexture(canvas);
   }, []);
   useEffect(() => () => texture.dispose(), [texture]);
-  return <group position={[0, 0.09, 0.019]}>
+  return <group position={[0, -0.04, 0.019]}>
     <Part position={[0, 0, -0.003]} size={[0.112, 0.038, 0.008]} color="#aebbc0" />
     <mesh position={[0, 0, 0.0011]}>
       <planeGeometry args={[0.107, 0.033]} />
@@ -182,6 +182,7 @@ function Wall({ index, box, act, interaction }: { index: number; box: Assembly; 
           <Suspense fallback={null}><VertexGuide /></Suspense>
         </group>)}
         <WallNumber number={WALL_NUMBERS[index]} height={height} />
+        {index === 1 && <Part position={[0, -0.04, 0]} size={[width * 0.42, 0.08, 0.014]} />}
         {index === 1 && <RFIDTag />}
         <Part position={[0, height / 2, 0]} size={[width, height, 0.012]} highlight={gesture.hovered} />
         {[-1, 0, 1].map(x => <Part key={x} position={[x * (width / 2 - 0.025), height / 2, 0.008]} size={[0.025, height, 0.012]} highlight={gesture.hovered} />)}
