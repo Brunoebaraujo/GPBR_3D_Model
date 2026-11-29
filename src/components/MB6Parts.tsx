@@ -46,6 +46,38 @@ function Part({ position, size, color = '#b8c5cd', highlight = false }: { positi
   return <mesh position={position}><boxGeometry args={size} /><meshStandardMaterial color={color} emissive={highlight ? '#26bba5' : '#000000'} emissiveIntensity={0.3} metalness={0.55} roughness={0.38} /><Edges color="#465564" /></mesh>;
 }
 
+function RFIDTag() {
+  const texture = useMemo(() => {
+    const canvas = document.createElement('canvas'); canvas.width = 384; canvas.height = 128;
+    const ctx = canvas.getContext('2d')!;
+    ctx.fillStyle = '#f5f6f2'; ctx.fillRect(0, 0, canvas.width, canvas.height);
+    ctx.strokeStyle = '#89979b'; ctx.lineWidth = 3; ctx.strokeRect(2, 2, canvas.width - 4, canvas.height - 4);
+    ctx.fillStyle = '#172a33';
+    const bars = [3,1,2,1,1,3,1,2,1,1,2,3,1,1,2,1,3,1,2,1,1,2,3,1,1,2,1,3,2,1,1,2,1,3,1,2,1,1,3,2,1,1,2,3];
+    let x = 16;
+    for (let i = 0; i < bars.length && x < 214; i++) {
+      const width = bars[i] * 2;
+      if (i % 2 === 0) ctx.fillRect(x, 20, width, 88);
+      x += width + 2;
+    }
+    ctx.font = 'bold 27px Arial'; ctx.fillText('RFID', 238, 51);
+    ctx.font = '17px Arial'; ctx.fillText('MB6 · 00001', 238, 82);
+    return new CanvasTexture(canvas);
+  }, []);
+  useEffect(() => () => texture.dispose(), [texture]);
+  return <group position={[0, 0.09, 0.019]}>
+    <Part position={[0, 0, -0.003]} size={[0.112, 0.038, 0.008]} color="#aebbc0" />
+    <mesh position={[0, 0, 0.0011]}>
+      <planeGeometry args={[0.107, 0.033]} />
+      <meshBasicMaterial map={texture} toneMapped={false} />
+    </mesh>
+    {[-1, 1].map(side => <mesh key={side} position={[side * 0.049, 0, 0.0015]} rotation={[Math.PI / 2, 0, 0]}>
+      <cylinderGeometry args={[0.003, 0.003, 0.002, 12]} />
+      <meshStandardMaterial color="#74848a" metalness={0.72} roughness={0.3} />
+    </mesh>)}
+  </group>;
+}
+
 function WallNumber({ number, height }: { number: number; height: number }) {
   const texture = useMemo(() => {
     const canvas = document.createElement('canvas'); canvas.width = 256; canvas.height = 256;
@@ -150,6 +182,7 @@ function Wall({ index, box, act, interaction }: { index: number; box: Assembly; 
           <Suspense fallback={null}><VertexGuide /></Suspense>
         </group>)}
         <WallNumber number={WALL_NUMBERS[index]} height={height} />
+        {index === 1 && <RFIDTag />}
         <Part position={[0, height / 2, 0]} size={[width, height, 0.012]} highlight={gesture.hovered} />
         {[-1, 0, 1].map(x => <Part key={x} position={[x * (width / 2 - 0.025), height / 2, 0.008]} size={[0.025, height, 0.012]} highlight={gesture.hovered} />)}
         {[0, 0.5, 1].map(y => <Part key={y} position={[0, y * (height - 0.02), 0.008]} size={[width, 0.02, 0.012]} highlight={gesture.hovered} />)}
