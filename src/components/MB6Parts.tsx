@@ -182,8 +182,7 @@ function Wall({ index, box, act, interaction }: { index: number; box: Assembly; 
           <Suspense fallback={null}><VertexGuide /></Suspense>
         </group>)}
         <WallNumber number={WALL_NUMBERS[index]} height={height} />
-        {index === 1 && <Part position={[0, -0.04, 0]} size={[width * 0.42, 0.08, 0.014]} />}
-        {index === 1 && <RFIDTag />}
+        
         <Part position={[0, height / 2, 0]} size={[width, height, 0.012]} highlight={gesture.hovered} />
         {[-1, 0, 1].map(x => <Part key={x} position={[x * (width / 2 - 0.025), height / 2, 0.008]} size={[0.025, height, 0.012]} highlight={gesture.hovered} />)}
         {[0, 0.5, 1].map(y => <Part key={y} position={[0, y * (height - 0.02), 0.008]} size={[width, 0.02, 0.012]} highlight={gesture.hovered} />)}
@@ -260,6 +259,11 @@ export function Crate({ box, selected, tool, dispatch, onPose, interaction }: { 
         {[-1, 1].map(sign => <group key={sign}><Part position={[sign * 0.036, MB6.foot / 2, 0]} size={[0.018, MB6.foot, 0.09]} color="#2563ac" /><Part position={[0, MB6.foot / 2, sign * 0.036]} size={[0.054, MB6.foot, 0.018]} color="#2563ac" /></group>)}
 
       </group>))}
+      {/* RFID tag is fixed to the lower pallet, independent of door 1 motion. */}
+      <group position={[MB6.w / 2 - 0.025, WALL_PIVOT_Y[1], 0]} rotation={[0, Math.PI / 2, 0]}>
+        <Part position={[0, -0.04, 0]} size={[(MB6.d - 0.06) * 0.42, 0.08, 0.014]} />
+        <RFIDTag />
+      </group>
       {box.walls.map((_, i) => <Wall key={i} index={i} box={box} act={act} interaction={interaction} />)}
       <CornerFeedback />
       <Lid box={box} act={act} interaction={interaction} />
