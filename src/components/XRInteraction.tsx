@@ -126,6 +126,7 @@ export function XRInteraction({ lab, dispatch, onRenderer, onPresenting, onHint,
           if (!p.userData) continue;
           if (p.userData.xrTouch) return null;
           if (p.userData.xrIgnoreRay) break;
+          if (p.name === 'mb6-filling-port' && typeof p.userData.activate === 'function') return {object:p,panel:false,activate:p.userData.activate,hit:hit.point.clone()};
           if (p.userData.xrFillingGrab) return { object:p, panel:false, hit:hit.point.clone() };
           if (!activate && typeof p.userData.activate === 'function') activate = p.userData.activate;
           if (p.userData.xrWall && !lever) { wall = p.userData.xrWall; object = p; }
@@ -329,17 +330,19 @@ export function XRInteraction({ lab, dispatch, onRenderer, onPresenting, onHint,
       if (stations.visible && selectedBox) {
         stationPoses = faceStations(selectedBox.pose);
         stationMeshes.forEach((mesh,i)=>{
-          const p = stationPoses[i]; mesh.position.set(p.x,.018,p.z);
+          const p = stationPoses[i]; mesh.position.set(p.x,.018,p.z); mesh.updateMatrixWorld(true);
           const bounded = constrainCrates(p,{x:0,y:0,z:0},latest.current.lab.boxes);
           mesh.visible = Math.hypot(bounded.x-p.x,bounded.z-p.z)<.02;
           stationMaterials[i].color.set('#13a9c1');
         });
         if (!menu) hands.forEach((h,i)=>{
           if (!h.tracked || h.down) return;
-          const index = aim(i)?.object.userData?.xrStation;
+          const pose = rayPose(i); ray.set(pose.origin,pose.direction);
+          const index = ray.intersectObjects(stationMeshes.filter(m=>m.visible),false)[0]?.object.userData?.xrStation;
           if (typeof index === 'number') stationMaterials[index].color.set('#72ffd0');
         });
       }
+      if (!stations.visible) pendingStation = null;
       if (pendingStation && stations.visible) {
         const next = stationRig(pendingStation,viewer.transform.position,headYaw);
         pendingStation = null;
