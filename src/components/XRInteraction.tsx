@@ -1,19 +1,19 @@
 import type { TutorialSample } from '../utils/locomotionTutorial';
-import { handPose, doorGripHeld, clipboardHeld } from '../utils/handPose';
+import { handPose, clipboardHeld } from '../utils/handPose';
 import { touchButton, type TouchState } from '../utils/xrTouch';
-import { constrainCrates, explorationStart, constrainExploration, type Exploration } from '../utils/xrNavigation';
+import { constrainCrates, explorationStart, constrainExploration, faceStations, stationRig, type Exploration } from '../utils/xrNavigation';
 import type { FillingGrab } from './FillingSimulation';
 import { controllerHand } from './controllerHand';
 import { useEffect, useRef, type ReactNode } from 'react';
 import { useFrame, useThree } from '@react-three/fiber';
-import { BoxGeometry, SphereGeometry, Group, Mesh, MeshBasicMaterial, Object3D, PerspectiveCamera, Quaternion, Raycaster, Vector3, WebGLRenderer, Euler } from 'three';
+import { BoxGeometry, SphereGeometry, CircleGeometry, RingGeometry, Group, Mesh, MeshBasicMaterial, Object3D, PerspectiveCamera, Quaternion, Raycaster, Vector3, WebGLRenderer, Euler } from 'three';
 import { wallGrabPoint, supportedPose, captureStackPose, reduceLab, type Action, type Lab, type Pose } from '../utils/mb6Assembly';
 import { boxGrabCorner, canGrabBox, canOperateLever, rayEndpoint, rayGrabbedPose, leverMotion, navigationInput, wallNavigationInput, navigateRig, wallPullAngle, wallPullComplete, type LeverPhase, type Point3 } from '../utils/xrInteraction';
 
 type Props = { onTutorialSample?: (sample: TutorialSample) => void; exploration?: Exploration; lab: Lab; dispatch: (action: Action) => void; onRenderer: (renderer: WebGLRenderer | null) => void; onPresenting: (value: boolean) => void; onHint: (text: string) => void; children: ReactNode };
 type LeverTarget = { boxId: number; index: number; direction: number };
 type Target = { object: Object3D; boxId?: number; lever?: LeverTarget; activate?: () => void; panel: boolean; wall?: { boxId: number; index: number }; boxObject?: Object3D; hit: Vector3 };
-type Hand = { source: XRInputSource | null; down: boolean; target: Target | null; anchor: Vector3; phase: LeverPhase; slideDirection: number; tracked: boolean; wallStart: number; radius: number; pendingWall: boolean; filling?: FillingGrab };
+type Hand = { source: XRInputSource | null; down: boolean; target: Target | null; anchor: Vector3; phase: LeverPhase; slideDirection: number; tracked: boolean; wallStart: number; radius: number; filling?: FillingGrab };
 type Grab = { id: number; object: Object3D; origin: Pose; start: [Point3, Point3]; candidate: Pose; distances: [number, number]; anchors: [Vector3, Vector3] };
 
 // The viewer and controllers share a rig; the clipboard follows the left grip while held.
@@ -73,9 +73,9 @@ export function XRInteraction({ lab, dispatch, onRenderer, onPresenting, onHint,
         const box = latest.current.lab.boxes.find(b => b.id === held.id);
         applyPose(held.object, box?.pose ?? held.origin);
       }
-      hands.forEach(h => { restoreWall(h); h.filling?.release(); h.filling = undefined; h.down = false; h.target = null; h.pendingWall=false; });
+      hands.forEach(h => { restoreWall(h); h.filling?.release(); h.filling = undefined; h.down = false; h.target = null; });
     };
-    const hands: Hand[] = [0, 1].map(() => ({ source: null, down: false, target: null, anchor: new Vector3(), phase: 'lift', slideDirection: 1, tracked: false, wallStart: 0, radius: .5, pendingWall:false }));
+    const hands: Hand[] = [0, 1].map(() => ({ source: null, down: false, target: null, anchor: new Vector3(), phase: 'lift', slideDirection: 1, tracked: false, wallStart: 0, radius: .5 }));
     feedback.current = () => {
       if (!active) return;
       if (audio?.state === 'running') {
@@ -90,6 +90,20 @@ export function XRInteraction({ lab, dispatch, onRenderer, onPresenting, onHint,
         actuators?.forEach(a => { try { void a.pulse(.6, 90).catch(() => undefined); } catch { /* optional device feedback */ } });
       });
     };
+    const stations = new Group();
+    stations.visible = false; scene.add(stations);
+    const stationGeometry = new CircleGeometry(.31, 40);
+    const rimGeometry = new RingGeometry(.31, .35, 40);
+    const stationMaterials = Array.from({length:4}, () => new MeshBasicMaterial({color:'#13a9c1', transparent:true, opacity:.65, depthWrite:false}));
+    const rimMaterial = new MeshBasicMaterial({color:'#a7f7ff', depthWrite:false});
+    const stationMeshes = stationMaterials.map((material,i) => {
+      const mesh = new Mesh(stationGeometry,material);
+      mesh.rotation.x = -Math.PI/2; mesh.userData.xrStation = i;
+      const rim = new Mesh(rimGeometry,rimMaterial); rim.raycast=()=>undefined; mesh.add(rim);
+      stations.add(mesh); return mesh;
+    });
+    let stationPoses: Pose[] = [];
+    let pendingStation: Pose | null = null;
     const controllers = [0, 1].map(i => gl.xr.getController(i));
     const grips = [0, 1].map(i => gl.xr.getControllerGrip(i));
     const models = grips.map(grip => { const hand=controllerHand(); grip.add(hand.root); return hand; });
@@ -119,6 +133,7 @@ export function XRInteraction({ lab, dispatch, onRenderer, onPresenting, onHint,
           if (typeof p.userData.xrBoxId === 'number') { boxId = p.userData.xrBoxId; boxObject = p; if (!lever && !wall) object = p; }
           if (p.userData.xrPanel) panel = true;
         }
+        if (typeof hit.object.userData?.xrStation === 'number') return {object:hit.object,panel:false,hit:hit.point.clone()};
         if (panel || boxId !== undefined || activate) return { object, boxId, lever, activate, panel, wall, boxObject, hit: hit.point.clone() };
       }
       return null;
@@ -127,14 +142,22 @@ export function XRInteraction({ lab, dispatch, onRenderer, onPresenting, onHint,
       const h = hands[i]; h.source = source;
       if (!active || !h.tracked || h.down || grab || (source.handedness !== 'left' && source.handedness !== 'right')) return;
       try { audio ??= new AudioContext(); void audio.resume().catch(() => undefined); } catch { /* audio is optional */ }
-      h.pendingWall=false; h.down = true;
+      h.down = true;
       if (board.current?.visible && source.handedness === 'right' && menuIndex >= 0) { actions()[menuIndex]?.userData.activate(); return; }
       const target = aim(i); h.target = target;
+      const station = target?.object.userData?.xrStation;
+      if (typeof station === 'number' && stations.visible) {
+        if (!hands.some(other => other !== h && other.down)) pendingStation = stationPoses[station] ?? null;
+        h.down = false; h.target = null; return;
+      }
       const fillingStage = latest.current.lab.filling;
-      if (fillingStage === 'cap' && source.handedness === 'right' && !target?.panel) {
-        const cap = scene.getObjectByName('mb6-filling-hand-cap');
-        h.filling = cap?.userData.xrFillingGrab?.(point(i));
-        return;
+      if (fillingStage === 'cap' && !target?.panel) {
+        const port = scene.getObjectByName('mb6-filling-port');
+        if (port && target?.object === port && source.handedness === 'right') {
+          port.userData.activate?.();
+          hint('Rosqueando a tampa do saco.');
+        } else hint('Mire no bocal azul e pressione o gatilho direito.');
+        h.target = null; return;
       }
       if (fillingStage === 'connect' || fillingStage === 'full') {
         if (target?.panel) { target.activate?.(); return; }
@@ -191,7 +214,6 @@ export function XRInteraction({ lab, dispatch, onRenderer, onPresenting, onHint,
         return;
       }
       if (target.wall && b) {
-        if (!doorGripHeld(source.gamepad)) {h.pendingWall=true;h.down=false;h.target=null;hint('Feche a mão: segure gatilho e grip lateral, tocando A/B ou X/Y.');return;}
         if (hands.some((other,j) => j !== i && other.down && other.target?.wall?.boxId === b.id && other.target?.wall?.index === target.wall!.index)) { h.target = null; return; }
         const state = reduceLab(latest.current.lab, { type: 'select', id: b.id });
         const probe = reduceLab(state, { type: 'wall', index: target.wall.index });
@@ -202,7 +224,7 @@ export function XRInteraction({ lab, dispatch, onRenderer, onPresenting, onHint,
         h.anchor.copy(parent.worldToLocal(point(i)));
         const grip = wallGrabPoint(target.wall.index); h.radius = Math.hypot(grip.y, grip.z);
         target.object.userData.xrHeld = true; target.object.rotation.x = h.wallStart;
-        hint('Parede segura: mantenha a pega e puxe. Use o analógico esquerdo para avançar/recuar enquanto segura.'); return;
+        hint('Parede segura: mantenha apenas o gatilho pressionado e puxe. Use o analógico esquerdo para avançar/recuar enquanto segura.'); return;
       }
       // Never remove a completed box's lid when an attempted grab is blocked.
       if (b?.support !== null && b?.support !== undefined) { hint('Use Desempilhar no painel antes de levantar a caixa.'); return; }
@@ -216,7 +238,7 @@ export function XRInteraction({ lab, dispatch, onRenderer, onPresenting, onHint,
       const connected = (event: { data: XRInputSource }) => { hands[i].source = event.data; };
       const disconnected = () => { clear(true); hands[i].source = null; hands[i].tracked = false; };
       const down = (event: { data: XRInputSource }) => begin(i, event.data);
-      const up = () => { if (grab) clear(false); restoreWall(hands[i]); hands[i].filling?.release(); hands[i].filling = undefined; hands[i].down = false; hands[i].target = null; hands[i].pendingWall=false; };
+      const up = () => { if (grab) clear(false); restoreWall(hands[i]); hands[i].filling?.release(); hands[i].filling = undefined; hands[i].down = false; hands[i].target = null;  };
       controller.addEventListener('connected', connected); controller.addEventListener('disconnected', disconnected);
       controller.addEventListener('selectstart', down); controller.addEventListener('selectend', up);
       return { beam, marker, connected, disconnected, down, up };
@@ -228,11 +250,12 @@ export function XRInteraction({ lab, dispatch, onRenderer, onPresenting, onHint,
       if (camera instanceof PerspectiveCamera) saved.fov = camera.fov;
       rig.add(camera); camera.position.set(0, 0, 0); camera.quaternion.identity();
       gl.xr.getSession()?.addEventListener('visibilitychange', visibility); onPresenting(true);
-      hint('Esquerda: virar e avançar/recuar. Segure X para abrir a prancheta.');
+      hint('Mire nos círculos do chão e aperte o gatilho para mudar de face. X abre a prancheta.');
     };
     const end = () => {
       const cap = scene.getObjectByName('mb6-filling-hand-cap');
       if (cap) cap.visible = false;
+      stations.visible = false; pendingStation = null;
       projectedHands.forEach(hand=>{hand.root.visible=false;});
       clear(true); if (board.current) board.current.visible = false;
       gl.xr.getSession()?.removeEventListener('visibilitychange', visibility);
@@ -252,11 +275,6 @@ export function XRInteraction({ lab, dispatch, onRenderer, onPresenting, onHint,
       hands.forEach((h, i) => {
         h.tracked = !!h.source?.gripSpace && !!frame.getPose(h.source.gripSpace, space) && !!frame.getPose(h.source.targetRaySpace, space);
         if (!h.tracked && h.down) { clear(true); hint('Rastreamento perdido: agarre cancelado. A caixa voltou à origem.'); }
-        if(h.pendingWall && h.tracked && h.source && doorGripHeld(h.source.gamepad)) begin(i,h.source);
-        if(h.down && h.target?.wall && !h.target.lever && h.target.object.userData.xrHeld && !doorGripHeld(h.source?.gamepad)) {
-          restoreWall(h);h.target=null;h.down=false;h.pendingWall=false;
-          hint('Porta solta: mantenha gatilho, grip e toque no botão para segurar.');
-        }
         models[i].root.visible=h.tracked; models[i].update(handPose(h.source?.gamepad,h.source?.profiles ?? [],h.source?.handedness==='left','free',h.down?1:0),h.source?.handedness==='left',dt);
         beams[i].beam.visible = h.tracked;
         beams[i].beam.material.color.set(h.down ? '#ffcd5c' : '#42e8cc');
@@ -270,7 +288,7 @@ export function XRInteraction({ lab, dispatch, onRenderer, onPresenting, onHint,
       const cap = scene.getObjectByName('mb6-filling-hand-cap');
       if (cap) {
         const right = hands.findIndex(h => h.tracked && h.source?.handedness === 'right');
-        cap.visible = right >= 0;
+        cap.visible = right >= 0 && !cap.userData.screwing;
         if (right >= 0) {
           cap.position.copy(grips[right].localToWorld(new Vector3(0, .01, -.08)));
           cap.quaternion.copy(grips[right].getWorldQuaternion(new Quaternion()));
@@ -305,6 +323,31 @@ export function XRInteraction({ lab, dispatch, onRenderer, onPresenting, onHint,
       const forward = new Vector3(0,0,-1).applyQuaternion(new Quaternion(orientation.x,orientation.y,orientation.z,orientation.w));
       const headYaw = Math.atan2(-forward.x,-forward.z);
       const beforeX=rig.position.x,beforeZ=rig.position.z,beforeYaw=rig.rotation.y;
+      const assemblyMode = latest.current.exploration?.key.startsWith('vr:');
+      const selectedBox = latest.current.lab.boxes.find(b=>b.id===latest.current.lab.selected) ?? latest.current.lab.boxes[0];
+      stations.visible = !!assemblyMode && !!selectedBox && !grab;
+      if (stations.visible && selectedBox) {
+        stationPoses = faceStations(selectedBox.pose);
+        stationMeshes.forEach((mesh,i)=>{
+          const p = stationPoses[i]; mesh.position.set(p.x,.018,p.z);
+          const bounded = constrainCrates(p,{x:0,y:0,z:0},latest.current.lab.boxes);
+          mesh.visible = Math.hypot(bounded.x-p.x,bounded.z-p.z)<.02;
+          stationMaterials[i].color.set('#13a9c1');
+        });
+        if (!menu) hands.forEach((h,i)=>{
+          if (!h.tracked || h.down) return;
+          const index = aim(i)?.object.userData?.xrStation;
+          if (typeof index === 'number') stationMaterials[index].color.set('#72ffd0');
+        });
+      }
+      if (pendingStation && stations.visible) {
+        const next = stationRig(pendingStation,viewer.transform.position,headYaw);
+        pendingStation = null;
+        const config = latest.current.exploration;
+        const bounded = constrainCrates(config ? constrainExploration(next,viewer.transform.position,config) : next,viewer.transform.position,latest.current.lab.boxes);
+        rig.position.set(bounded.x,bounded.y,bounded.z); rig.rotation.y=bounded.yaw; rig.updateMatrixWorld(true);
+        hint('Posicionado diante do MB6. Mire e use o gatilho.');
+      }
       const heldWall = !grab && hands.some(h=>h.tracked && h.down && h.target?.wall && !h.target.lever && h.target.object.userData.xrHeld)
         && !hands.some(h=>h.down && h.target && !h.target.object.userData.xrHeld);
       if (!menu && (heldWall || !hands.some(h => h.down || (h.source?.gamepad?.buttons[0]?.pressed && latest.current.lab.filling !== 'connect' && latest.current.lab.filling !== 'full')))) {
@@ -469,6 +512,7 @@ export function XRInteraction({ lab, dispatch, onRenderer, onPresenting, onHint,
         controller.remove(b.beam); rig.remove(controller, grips[i]); b.beam.geometry.dispose(); b.beam.material.dispose();
       });
       projectedHands.forEach(hand=>{scene.remove(hand.root);hand.dispose();});
+      scene.remove(stations); stationGeometry.dispose(); rimGeometry.dispose(); stationMaterials.forEach(m=>m.dispose()); rimMaterial.dispose();
       scene.remove(rig); onRenderer(null);
     };
   }, [gl, scene, camera, onRenderer, onPresenting]);
