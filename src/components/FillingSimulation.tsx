@@ -89,18 +89,20 @@ export function FillingSimulation({ lab, dispatch, walking }: { lab: Lab; dispat
   const travel = useRef(WAREHOUSE.height - .25);
   const volume = useRef(0);
   const requested = useRef(false);
+  const pendingAdvance = useRef(false);
   const currentStage = useRef(stage);
   currentStage.current = stage;
   const lastShape = useRef(-1);
-  const film = useMemo(() => linerGeometry(), []);
-  const puree = useMemo(() => linerGeometry(), []);
+  const film = useMemo(() => { const g = linerGeometry(); shapeLiner(g, 0, true); return g; }, []);
+  const puree = useMemo(() => { const g = linerGeometry(); shapeLiner(g, 0, false); return g; }, []);
   useEffect(() => () => { film.dispose(); puree.dispose(); }, [film, puree]);
-  useEffect(() => { requested.current = false; setHoseRetracted(false); }, [stage]);
+  useEffect(() => { requested.current = false; pendingAdvance.current = false; setHoseRetracted(false); }, [stage]);
 
   const advance = () => {
     if (currentStage.current !== stage || requested.current) return;
     requested.current = true;
-    dispatch({ type: 'advance-filling' });
+    if (gl.xr.isPresenting) pendingAdvance.current = true;
+    else dispatch({ type: 'advance-filling' });
   };
   const target = new Vector3(x, fillPort + .038, z);
   const grabNozzle = (start: Vector3): FillingGrab => ({
@@ -127,7 +129,12 @@ export function FillingSimulation({ lab, dispatch, walking }: { lab: Lab; dispat
   const visible = !!stage && stage !== 'assembly';
 
   useFrame((_, delta) => {
-    if (!visible) { travel.current = WAREHOUSE.height - .25; volume.current = 0; return; }
+    if (!visible) { travel.current = WAREHOUSE.height - .25; volume.current = 0; lastShape.current = -1; return; }
+    if (pendingAdvance.current) {
+      pendingAdvance.current = false;
+      // Commit outside the XR animation callback; avoid mutating scene during input traversal.
+      queueMicrotask(() => { if (currentStage.current === stage) dispatch({ type: 'advance-filling' }); });
+    }
     const dt = Math.min(delta, .05);
     if (stage === 'lowering') {
       travel.current = Math.max(parked, travel.current - dt * 3);
@@ -153,9 +160,9 @@ export function FillingSimulation({ lab, dispatch, walking }: { lab: Lab; dispat
       cable.current.position.y = travel.current + nozzleHeight - .015;
       cable.current.scale.y = Math.max(.02, WAREHOUSE.height - cable.current.position.y);
     }
-    if (lastShape.current !== volume.current) {
+    if (lastShape.current < 0 || volume.current === 1 && lastShape.current !== 1 || volume.current - lastShape.current >= 1 / 140) {
       shapeLiner(film, volume.current, true);
-      if (volume.current > 0) shapeLiner(puree, volume.current, false);
+      shapeLiner(puree, volume.current, false);
       lastShape.current = volume.current;
     }
   });
@@ -176,14 +183,14 @@ export function FillingSimulation({ lab, dispatch, walking }: { lab: Lab; dispat
     </group>}
     {visible && <group position={[x,0,z]}>
       <mesh geometry={film} frustumCulled={false} raycast={ignoreRay} renderOrder={2}>
-        <meshPhysicalMaterial color="#e1eef3" transparent opacity={.31} roughness={.24} metalness={.08} clearcoat={1} depthWrite={false} side={DoubleSide}/>
+        <meshStandardMaterial color="#e1eef3" transparent opacity={.31} roughness={.24} metalness={.08} depthWrite={false} side={DoubleSide}/>
       </mesh>
-      {stage !== 'lowering' && stage !== 'connect' && <mesh geometry={puree} frustumCulled={false} raycast={ignoreRay}>
+      <mesh visible={stage !== 'lowering' && stage !== 'connect'} geometry={puree} frustumCulled={false} raycast={ignoreRay}>
         <meshStandardMaterial color="#ab2517" roughness={.43} side={DoubleSide}/>
-      </mesh>}
+      </mesh>
       <group position={[0,fillPort,0]} userData={stage === 'cap' && hoseRetracted ? {
         desktopGesture: { hint:'Mire no bocal e solte o botão esquerdo para colocar a tampa.', hover:()=>undefined, finish:advance },
-      } : undefined} onClick={event => {
+      } : {}} onClick={event => {
         if (stage !== 'cap' || !hoseRetracted || walking || gl.xr.isPresenting) return;
         event.stopPropagation();
         advance();
