@@ -47,3 +47,18 @@ export function constrainCrates(pose: Pose, viewer: Point3, boxes: Assembly[]): 
   }
   return {...pose,x:x-offsetX,z:z-offsetZ};
 }
+
+
+// Face markers use crate-local coordinates and keep the actual headset outside collision bounds.
+export function faceStations(box: Pose): Pose[] {
+  return [[0, MB6.d / 2 + .60], [MB6.w / 2 + .60, 0], [0, -MB6.d / 2 - .60], [-MB6.w / 2 - .60, 0]].map(([x,z]) => ({
+    x: box.x + x * Math.cos(box.yaw) + z * Math.sin(box.yaw),
+    z: box.z - x * Math.sin(box.yaw) + z * Math.cos(box.yaw),
+    y: 0, yaw: box.yaw + Math.atan2(x,z),
+  }));
+}
+export function stationRig(station: Pose, viewer: Point3, headYaw: number): Pose {
+  const yaw = station.yaw - headYaw;
+  return { x: station.x - viewer.x * Math.cos(yaw) - viewer.z * Math.sin(yaw),
+    z: station.z + viewer.x * Math.sin(yaw) - viewer.z * Math.cos(yaw), y: 0, yaw };
+}
