@@ -96,7 +96,7 @@ export function FillingSimulation({ lab, dispatch, walking }: { lab: Lab; dispat
   const film = useMemo(() => { const g = linerGeometry(); shapeLiner(g, 0, true); return g; }, []);
   const puree = useMemo(() => { const g = linerGeometry(); shapeLiner(g, 0, false); return g; }, []);
   useEffect(() => () => { film.dispose(); puree.dispose(); }, [film, puree]);
-  useEffect(() => { requested.current = false; pendingAdvance.current = false; setHoseRetracted(false); }, [stage]);
+  useEffect(() => { requested.current = false; pendingAdvance.current = false; screw.current = -1; setHoseRetracted(false); }, [stage]);
 
   const advance = () => {
     if (currentStage.current !== stage || requested.current) return;
@@ -104,7 +104,8 @@ export function FillingSimulation({ lab, dispatch, walking }: { lab: Lab; dispat
     if (gl.xr.isPresenting) pendingAdvance.current = true;
     else dispatch({ type: 'advance-filling' });
   };
-  const target = new Vector3(x, fillPort + .038, z);
+  const screw = useRef(-1);
+  const screwCap = useRef<Group>(null);
   const grabNozzle = (start: Vector3): FillingGrab => ({
     move: position => {
       if (currentStage.current !== stage) return;
@@ -121,10 +122,7 @@ export function FillingSimulation({ lab, dispatch, walking }: { lab: Lab; dispat
       if (currentStage.current === stage && !requested.current) travel.current = stage === 'connect' ? parked : fillPort + .038;
     },
   });
-  const grabCap = (): FillingGrab => ({
-    move: position => { if (position.distanceTo(target) <= .10) advance(); },
-    release: () => undefined,
-  });
+  const startScrew = () => { if (stage === 'cap' && hoseRetracted && screw.current < 0 && !requested.current) screw.current = 0; };
   const canGrab = stage === 'connect' || stage === 'full';
   const visible = !!stage && stage !== 'assembly';
 
@@ -153,6 +151,14 @@ export function FillingSimulation({ lab, dispatch, walking }: { lab: Lab; dispat
     if (stage === 'cap') {
       travel.current = Math.min(parked, travel.current + dt * 3);
       if (travel.current >= parked - .001 && !hoseRetracted) setHoseRetracted(true);
+    }
+    if (stage === 'cap' && screw.current >= 0 && screwCap.current) {
+      screw.current = Math.min(1, screw.current + dt / .8);
+      screwCap.current.visible = true;
+      screwCap.current.position.y = .034 + .085 * (1 - screw.current);
+      screwCap.current.rotation.y = screw.current * Math.PI * 4;
+      if (cap.current) { cap.current.visible = false; cap.current.userData.screwing = true; }
+      if (screw.current === 1) advance();
     }
     if (stage === 'sealed') travel.current = Math.min(WAREHOUSE.height - .25, travel.current + dt * 3);
     if (nozzle.current) nozzle.current.position.y = travel.current;
@@ -188,16 +194,19 @@ export function FillingSimulation({ lab, dispatch, walking }: { lab: Lab; dispat
       <mesh visible={stage !== 'lowering' && stage !== 'connect'} geometry={puree} frustumCulled={false} raycast={ignoreRay}>
         <meshStandardMaterial color="#ab2517" roughness={.43} side={DoubleSide}/>
       </mesh>
-      <group position={[0,fillPort,0]} userData={stage === 'cap' && hoseRetracted ? {
+      <group name="mb6-filling-port" position={[0,fillPort,0]} userData={stage === 'cap' && hoseRetracted ? {
+        activate: startScrew,
         desktopGesture: { hint:'Mire no bocal e solte o botão esquerdo para colocar a tampa.', hover:()=>undefined, finish:advance },
       } : {}} onClick={event => {
         if (stage !== 'cap' || !hoseRetracted || walking || gl.xr.isPresenting) return;
         event.stopPropagation();
         advance();
       }}>
+        {stage === 'cap' && hoseRetracted && <mesh position={[0,.02,0]}><sphereGeometry args={[.12,16,12]}/><meshBasicMaterial visible={false}/></mesh>}
         <mesh position={[0,-.016,0]}><cylinderGeometry args={[.068,.074,.02,36]}/><meshStandardMaterial color="#007fcc" roughness={.33}/></mesh>
         <mesh><cylinderGeometry args={[.045,.05,.04,36,1,true]}/><meshStandardMaterial color="#008bdc" side={DoubleSide}/></mesh>
         <mesh rotation={[-Math.PI/2,0,0]} position={[0,.021,0]}><ringGeometry args={[.034,.045,36]}/><meshStandardMaterial color="#45adfc" side={DoubleSide}/></mesh>
+        {stage === 'cap' && <group ref={screwCap} visible={false} position={[0,.119,0]}><Cap/></group>}
         {stage === 'sealed' && <group position={[0,.034,0]}><Cap/></group>}
       </group>
       <group ref={cable}>
@@ -221,6 +230,6 @@ export function FillingSimulation({ lab, dispatch, walking }: { lab: Lab; dispat
         </mesh>)}
       </group>
     </group>}
-    {stage === 'cap' && hoseRetracted && <group name="mb6-filling-hand-cap" ref={cap} visible={false} userData={{ xrFillingGrab: grabCap, xrIgnoreRay: true }}><Cap/></group>}
+    {stage === 'cap' && hoseRetracted && <group name="mb6-filling-hand-cap" ref={cap} visible={false} userData={{ xrIgnoreRay: true }}><Cap/></group>}
   </>;
 }

@@ -539,7 +539,22 @@ try {
     s=touchButton(s,[p],.5,.17);assert.equal(s.fire,false);assert.equal(s.pressed,true);
     s=touchButton(s,[],.5,.17);assert.equal(s.pressed,false);
   });
-  const {constrainCrates}=await load('utils/xrNavigation.js');
+  const {constrainCrates,faceStations,stationRig}=await load('utils/xrNavigation.js');
+  test('Four face stations compensate headset offset and face the crate', () => {
+    const box={x:-.8,y:0,z:.3,yaw:.73};
+    const stations=faceStations(box);
+    assert.equal(stations.length,4);
+    for(const station of stations) {
+      const viewer={x:.25,y:1.7,z:-.15}, headYaw=.4;
+      const rig=stationRig(station,viewer,headYaw);
+      const x=rig.x+viewer.x*Math.cos(rig.yaw)+viewer.z*Math.sin(rig.yaw);
+      const z=rig.z-viewer.x*Math.sin(rig.yaw)+viewer.z*Math.cos(rig.yaw);
+      assert.ok(Math.hypot(x-station.x,z-station.z)<1e-8);
+      const dx=box.x-x,dz=box.z-z,length=Math.hypot(dx,dz);
+      assert.ok(Math.abs(dx/length+Math.sin(rig.yaw+headYaw))<1e-8);
+      assert.ok(Math.abs(dz/length+Math.cos(rig.yaw+headYaw))<1e-8);
+    }
+  });
   test('Player collision prevents crossing folded, raised and rotated crates',()=>{
     for(const yaw of [0,Math.PI/4,Math.PI/2]) {
       const box={...initialLab().boxes[0],pose:{x:0,y:0,z:0,yaw}};
