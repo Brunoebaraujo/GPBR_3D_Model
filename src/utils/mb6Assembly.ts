@@ -111,7 +111,7 @@ export function reduceLab(state: Lab, action: Action): Lab {
       lowering: ['connect', 'Segure o terminal e abaixe a mangueira até encaixar no bocal azul.'],
       connect: ['filling', 'Mangueira conectada. Enchendo com purê de tomate…'],
       filling: ['full', 'Saco cheio. Segure o terminal e levante a mangueira para desconectar.'],
-      full: ['cap', 'Leve a tampa plástica ao bocal azul para fechar.'],
+      full: ['cap', 'Mire no bocal azul e pressione o gatilho direito para rosquear a tampa.'],
       cap: ['sealed', 'Tampa plástica colocada. Feche o MB6 com a tampa metálica.'],
       sealed: null,
     } as const;
