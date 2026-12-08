@@ -196,7 +196,7 @@ export function FillingSimulation({ lab, dispatch, walking }: { lab: Lab; dispat
       <group ref={cable}>
         <mesh position={[0,.5,0]} raycast={ignoreRay}><cylinderGeometry args={[.028,.028,1,20]}/><meshStandardMaterial color="#34414a" roughness={.49} metalness={.45}/></mesh>
       </group>
-      <group ref={nozzle} position={[0,WAREHOUSE.height-.25,0]} userData={canGrab ? {
+      <group name="mb6-filling-nozzle" ref={nozzle} position={[0,WAREHOUSE.height-.25,0]} userData={canGrab ? {
         xrFillingGrab: grabNozzle,
         desktopGesture: {
           hint:stage === 'connect' ? 'Segure o terminal e mova o mouse para baixo.' : 'Segure o terminal e mova o mouse para cima.',

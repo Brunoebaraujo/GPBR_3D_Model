@@ -135,10 +135,25 @@ export function XRInteraction({ lab, dispatch, onRenderer, onPresenting, onHint,
         h.filling = cap?.userData.xrFillingGrab?.(point(i));
         return;
       }
-      if (target?.object.userData.xrFillingGrab && !hands.some(other => other.filling)) {
+      if (fillingStage === 'connect' || fillingStage === 'full') {
+        if (target?.panel) { target.activate?.(); return; }
         const start = point(i);
-        if (start.distanceTo(target.hit) <= .40) h.filling = target.object.userData.xrFillingGrab(start);
-        else hint('Aproxime a mão do terminal antes de segurá-lo.');
+        const nozzle = scene.getObjectByName('mb6-filling-nozzle');
+        // Direct grip does not depend on hitting the narrow cylinder with a ray.
+        const near = nozzle && visible(nozzle) &&
+          start.distanceTo(nozzle.localToWorld(new Vector3(0, .07, 0))) <= .40;
+        const aimed = target?.object === nozzle && target !== null &&
+          start.distanceTo(target.hit) <= .55;
+        if (nozzle && (near || aimed) && !hands.some(other => other.filling)) {
+          h.filling = nozzle.userData.xrFillingGrab?.(start);
+          if (h.filling) {
+            h.target = null;
+            hint(fillingStage === 'connect' ? 'Terminal seguro: abaixe a mão até encaixar.' : 'Terminal seguro: levante a mão para desconectar.');
+            return;
+          }
+        }
+        h.down = false; h.target = null;
+        hint('Aproxime a mão do terminal da mangueira e pressione o gatilho.');
         return;
       }
       if (!target) return;
@@ -261,7 +276,9 @@ export function XRInteraction({ lab, dispatch, onRenderer, onPresenting, onHint,
         }
       }
       hands.forEach((hand, i) => {
-        if (hand.tracked && hand.down && hand.filling) hand.filling.move(cap?.visible && hand.source?.handedness === 'right' ? cap.position : point(i));
+        if (hand.tracked && hand.down && hand.filling) {
+          hand.filling.move(cap?.visible && hand.source?.handedness === 'right' ? cap.position : point(i));
+        }
       });
       const menu = left >= 0 && clipboardHeld(pads.left) && !grab && !hands.some(h => h.down && h.target?.boxId !== undefined);
       if (board.current) {
@@ -286,7 +303,7 @@ export function XRInteraction({ lab, dispatch, onRenderer, onPresenting, onHint,
       const beforeX=rig.position.x,beforeZ=rig.position.z,beforeYaw=rig.rotation.y;
       const heldWall = !grab && hands.some(h=>h.tracked && h.down && h.target?.wall && !h.target.lever && h.target.object.userData.xrHeld)
         && !hands.some(h=>h.down && h.target && !h.target.object.userData.xrHeld);
-      if (!menu && (heldWall || !hands.some(h => h.down || h.source?.gamepad?.buttons[0]?.pressed))) {
+      if (!menu && (heldWall || !hands.some(h => h.down || (h.source?.gamepad?.buttons[0]?.pressed && latest.current.lab.filling !== 'connect' && latest.current.lab.filling !== 'full')))) {
         const nav = heldWall ? wallNavigationInput(pads.left,dt) : navigationInput(pads,dt);
         const config = latest.current.exploration;
         if (!heldWall && config?.vehicle && config.mode === 'fly') {
