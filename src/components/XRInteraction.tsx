@@ -64,7 +64,7 @@ export function XRInteraction({ lab, dispatch, onRenderer, onPresenting, onHint,
     const applyPose = (object: Object3D, p: Pose) => { object.position.set(p.x, p.y, p.z); object.rotation.set(0, p.yaw, 0); object.updateMatrixWorld(true); };
     const clear = (cancel: boolean) => {
       touchStates.clear();
-      scene.traverse(o=>{if(o.userData.xrTouch)o.userData.pressed=false;});
+      scene.traverse(o=>{if(o.userData?.xrTouch)o.userData.pressed=false;});
       clearHover();
       if (grab) {
         const held = grab; grab = null;
@@ -109,6 +109,7 @@ export function XRInteraction({ lab, dispatch, onRenderer, onPresenting, onHint,
         let boxId: number | undefined, lever: LeverTarget | undefined, activate: (() => void) | undefined, panel = false, object = hit.object as Object3D;
         let wall: Target['wall'], boxObject: Object3D | undefined;
         for (let p: Object3D | null = hit.object; p; p = p.parent) {
+          if (!p.userData) continue;
           if (p.userData.xrTouch) return null;
           if (p.userData.xrIgnoreRay) break;
           if (p.userData.xrFillingGrab) return { object:p, panel:false, hit:hit.point.clone() };
@@ -276,6 +277,9 @@ export function XRInteraction({ lab, dispatch, onRenderer, onPresenting, onHint,
         }
       }
       hands.forEach((hand, i) => {
+        if (hand.filling && latest.current.lab.filling !== 'connect' && latest.current.lab.filling !== 'full' && latest.current.lab.filling !== 'cap') {
+          hand.filling.release(); hand.filling = undefined; hand.target = null; hand.down = false;
+        }
         if (hand.tracked && hand.down && hand.filling) {
           hand.filling.move(cap?.visible && hand.source?.handedness === 'right' ? cap.position : point(i));
         }
@@ -358,7 +362,7 @@ export function XRInteraction({ lab, dispatch, onRenderer, onPresenting, onHint,
       }
       const currentButtons=new Set<Object3D>();
       scene.traverse(object=>{
-        if(!object.userData.xrTouch)return;
+        if(!object.userData?.xrTouch)return;
         currentButtons.add(object);
         const enabled=visible(object) && !object.userData.disabled && !grab && !menu;
         const state=touchStates.get(object) ?? {armed:false,pressed:false};
