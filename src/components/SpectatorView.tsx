@@ -83,7 +83,16 @@ export function SpectatorBroadcast({ lab, enabled, connections }: { lab: Lab; en
     if (elapsed.current < 1 / 15) return;
     elapsed.current = 0;
     const parts: Record<string, Transform> = {};
-    scene.traverse(o => { const key = partKey(o); if (key) parts[key] = transform(o); });
+    // Decorative warehouse crates also carry XR metadata (IDs 100+).
+    // Only transmit objects belonging to the active laboratory.
+    const ids = new Set(lab.boxes.map(box => box.id));
+    scene.traverse(o => {
+      const key = partKey(o);
+      if (!key) return;
+      const id = key.split(':')[1];
+      if (id !== undefined && !ids.has(Number(id))) return;
+      parts[key] = transform(o);
+    });
     const head = transform(gl.xr.getCamera(), true);
     const hands = [0,1].map(i => {
       const grip = gl.xr.getControllerGrip(i);
@@ -123,6 +132,7 @@ export function SpectatorView({ onExit }: { onExit: () => void }) {
   const [joined,setJoined] = useState('');
   const [status,setStatus] = useState('Digite o código exibido no dispositivo VR.');
   const [lab,setLab] = useState(initialLab);
+  const [stats,setStats] = useState({ received: 0, rejected: 0 });
   const [cameraMode,setCameraMode] = useState<'free'|'follow'>('free');
   const [cameraRevision,setCameraRevision] = useState(0);
   const packet = useRef<Snapshot | null>(null);
@@ -131,10 +141,12 @@ export function SpectatorView({ onExit }: { onExit: () => void }) {
   const hands = useRef<(Group | null)[]>([]);
   useEffect(() => {
     if (!joined) return;
-    let cancelled = false, cleanup = noop, last = 0, signature = '';
-    packet.current = null; fill.current = undefined; setLab(initialLab()); setStatus('Conectando…');
+    let cancelled = false, cleanup = noop, last = 0, signature = '', received = 0, rejected = 0, connectedAt = 0;
+    packet.current = null; fill.current = undefined; setLab(initialLab()); setStats({received:0,rejected:0}); setStatus('Conectando…');
     const timer = window.setInterval(() => {
+      setStats({received,rejected});
       if (last && Date.now() - last > 3000) setStatus('Sem atualização · aguardando VR');
+      else if (!last && connectedAt && Date.now() - connectedAt > 5000) setStatus(rejected ? 'Dados recebidos, mas inválidos' : 'Conectado · nenhum quadro VR recebido');
     },1000);
     void loadSpectatorPeer().then(Peer => {
       if (cancelled) return;
@@ -143,16 +155,18 @@ export function SpectatorView({ onExit }: { onExit: () => void }) {
       peer.on('open', () => {
         if (cancelled) return;
         const conn = peer.connect(roomPeerId(joined), { reliable: false, serialization: 'json' });
-        conn.on('open', () => { if (!cancelled) setStatus('Conectado · aguardando jogador entrar em VR'); });
+        conn.on('open', () => { if (!cancelled) { connectedAt = Date.now(); setStatus('Conectado · aguardando jogador entrar em VR'); } });
         conn.on('data', data => {
-          if (cancelled || !validSnapshot(data)) return;
+          if (cancelled) return;
+          if (!validSnapshot(data)) { rejected++; return; }
+          received++;
           const wasStale = !last || Date.now() - last > 3000;
           last = Date.now(); packet.current = data; fill.current = data.fill;
           const next = JSON.stringify(data.lab);
           if (next !== signature) { signature = next; setLab(data.lab); }
           if (wasStale) setStatus('AO VIVO · somente leitura');
         });
-        conn.on('close', () => { if (!cancelled) { last = 0; setStatus('Desconectado · reconecte pelo código'); } });
+        conn.on('close', () => { if (!cancelled) { last = 0; connectedAt = 0; setStatus('Desconectado · reconecte pelo código'); } });
         conn.on('error', () => { if (!cancelled) setStatus('Falha no canal de dados'); });
       });
       peer.on('error', () => { if (!cancelled) setStatus('Falha de pareamento · confira o código e a rede'); });
@@ -169,6 +183,7 @@ export function SpectatorView({ onExit }: { onExit: () => void }) {
       <label>Código da sessão<input style={{width:'100%'}} value={code} maxLength={ROOM_CODE_LENGTH} onChange={e=>setCode(normalizeRoomCode(e.target.value))} disabled={!!joined}/></label>
       <button className="vr-primary" disabled={!joined && code.length !== ROOM_CODE_LENGTH} onClick={()=>{if(joined){setJoined('');setStatus('Desconectado');}else setJoined(code);}}>{joined?'Desconectar':'Conectar'}</button>
       <p role="status">{status}</p>
+      <p>Quadros recebidos: {stats.received} · rejeitados: {stats.rejected}</p>
       <h2>Câmera independente</h2>
       <div className="vr-tools"><button aria-pressed={cameraMode==='free'} onClick={()=>setCameraMode('free')}>Livre</button><button aria-pressed={cameraMode==='follow'} onClick={()=>setCameraMode('follow')}>Seguir jogador</button><button onClick={()=>{setCameraMode('free');setCameraRevision(n=>n+1);}}>Visão geral</button></div>
       <p>Arraste para girar, botão direito para deslocar e roda do mouse para aproximar. Nenhum comando altera a sessão VR.</p>
