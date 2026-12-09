@@ -43,6 +43,7 @@ function validSnapshot(value: unknown): value is Snapshot {
     && !!s.parts && typeof s.parts === 'object' && Object.keys(s.parts).length < 40 && Object.values(s.parts).every(validTransform)
     && (!s.fill || [s.fill.travel,s.fill.volume,s.fill.screw].every(Number.isFinite));
 }
+// eslint-disable-next-line react-refresh/only-export-components -- co-located host hook for the spectator feature
 export function useSpectatorHost(enabled: boolean) {
   const [code, setCode] = useState('');
   const [status, setStatus] = useState('');
