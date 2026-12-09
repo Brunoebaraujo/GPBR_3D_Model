@@ -34,7 +34,12 @@ export function loadSpectatorPeer(): Promise<PeerConstructor> {
   }).catch(error => { loading = undefined; throw error; });
   return loading;
 }
+export const ROOM_CODE_LENGTH = 6;
+const ROOM_ALPHABET = 'ABCDEFGHJKLMNPQRSTUVWXYZ23456789';
+export function normalizeRoomCode(code: string): string {
+  return code.toUpperCase().split('').filter(c => ROOM_ALPHABET.includes(c)).join('').slice(0, ROOM_CODE_LENGTH);
+}
 export function newRoomCode(): string {
-  return Array.from(crypto.getRandomValues(new Uint8Array(8)), b => b.toString(16).padStart(2, '0')).join('').toUpperCase();
+  return Array.from(crypto.getRandomValues(new Uint8Array(ROOM_CODE_LENGTH)), b => ROOM_ALPHABET[b & 31]).join('');
 }
 export const roomPeerId = (code: string) => 'gpbr-mb6-' + code.trim().toLowerCase();

@@ -4,7 +4,7 @@ import { OrbitControls } from '@react-three/drei';
 import { Group, Object3D, Quaternion, Vector3 } from 'three';
 import type { OrbitControls as OrbitControlsImpl } from 'three-stdlib';
 import { initialLab, type Lab } from '../utils/mb6Assembly';
-import { loadSpectatorPeer, newRoomCode, roomPeerId, type SpectatorConnection } from '../utils/spectatorPeer';
+import { loadSpectatorPeer, newRoomCode, roomPeerId, normalizeRoomCode, ROOM_CODE_LENGTH, type SpectatorConnection } from '../utils/spectatorPeer';
 import { AssemblyEnvironment } from './AssemblyEnvironment';
 import { Crate } from './MB6Parts';
 import { FillingSimulation } from './FillingSimulation';
@@ -166,8 +166,8 @@ export function SpectatorView({ onExit }: { onExit: () => void }) {
       <p className="vr-eyebrow">LOAD STUDIO · AO VIVO</p><h1>Modo espectador</h1>
       <button onClick={onExit}>Voltar ao Desktop</button>
       <p>Ative a transmissão no dispositivo VR antes de entrar no ambiente e informe aqui o código.</p>
-      <label>Código da sessão<input style={{width:'100%'}} value={code} maxLength={16} onChange={e=>setCode(e.target.value.toUpperCase().replace(/[^A-F0-9]/g,''))} disabled={!!joined}/></label>
-      <button className="vr-primary" disabled={!joined && code.length !== 16} onClick={()=>{if(joined){setJoined('');setStatus('Desconectado');}else setJoined(code);}}>{joined?'Desconectar':'Conectar'}</button>
+      <label>Código da sessão<input style={{width:'100%'}} value={code} maxLength={ROOM_CODE_LENGTH} onChange={e=>setCode(normalizeRoomCode(e.target.value))} disabled={!!joined}/></label>
+      <button className="vr-primary" disabled={!joined && code.length !== ROOM_CODE_LENGTH} onClick={()=>{if(joined){setJoined('');setStatus('Desconectado');}else setJoined(code);}}>{joined?'Desconectar':'Conectar'}</button>
       <p role="status">{status}</p>
       <h2>Câmera independente</h2>
       <div className="vr-tools"><button aria-pressed={cameraMode==='free'} onClick={()=>setCameraMode('free')}>Livre</button><button aria-pressed={cameraMode==='follow'} onClick={()=>setCameraMode('follow')}>Seguir jogador</button><button onClick={()=>{setCameraMode('free');setCameraRevision(n=>n+1);}}>Visão geral</button></div>
