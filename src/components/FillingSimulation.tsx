@@ -184,7 +184,10 @@ export function FillingSimulation({ lab, dispatch, walking, spectatorFill }: { l
     if (stage === 'sealed') travel.current = Math.min(WAREHOUSE.height - .25, travel.current + dt * 3);
     if (nozzle.current) {
       nozzle.current.position.y = travel.current;
-      nozzle.current.userData.spectatorFill = { travel: travel.current, volume: volume.current, screw: screw.current, hoseRetracted };
+      // R3F replaces userData as the nozzle switches from grab to filling.
+      // Keep metadata defined even when the nozzle is no longer interactive.
+      const data = nozzle.current.userData ?? (nozzle.current.userData = {});
+      data.spectatorFill = { travel: travel.current, volume: volume.current, screw: screw.current, hoseRetracted };
     }
     if (cable.current) {
       cable.current.position.y = travel.current + nozzleHeight - .015;
@@ -243,7 +246,7 @@ export function FillingSimulation({ lab, dispatch, walking, spectatorFill }: { l
           hover:()=>undefined,
           finish:(_dx: number, dy: number) => { if (stage === 'connect' ? dy > 12 : dy < -12) advance(); },
         },
-      } : undefined} onClick={event => {
+      } : {}} onClick={event => {
         if (!canGrab || walking || gl.xr.isPresenting) return;
         event.stopPropagation();
         advance();
