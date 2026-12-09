@@ -1,6 +1,7 @@
 import { AssemblyEnvironment } from './AssemblyEnvironment';
 import { DesktopWalkControls } from './DesktopWalkControls';
 import { FillingSimulation } from './FillingSimulation';
+import { SpectatorView, SpectatorBroadcast, useSpectatorHost } from './SpectatorView';
 import { LocomotionTutorial } from './LocomotionTutorial';
 import { useLocomotionTutorial } from './useLocomotionTutorial';
 import { TUTORIAL_STEPS } from '../utils/locomotionTutorial';
@@ -90,6 +91,9 @@ export function VRWorkspace({ activeModule, onNavigate }: { activeModule: Studio
   const navigate = (next: StudioModule) => { tutorialGo(-2); setPage(0); setFlight(false); setDesktopWalk(false); visit('entry'); onNavigate(next); };
 
   const [lab, dispatch] = useReducer(reduceLab, undefined, initialLab);
+  const [spectating, setSpectating] = useState(false);
+  const [sharing, setSharing] = useState(false);
+  const spectatorHost = useSpectatorHost(sharing && activeModule === 'vr' && !spectating);
   const [module, setModule] = useState<'desktop' | 'vr'>('desktop');
   const [tool, setTool] = useState<MouseTool>('assemble');
   const [dragging, setDragging] = useState(false);
@@ -159,6 +163,7 @@ export function VRWorkspace({ activeModule, onNavigate }: { activeModule: Studio
   const vrPages = Math.max(1, Math.ceil(vrActions.length / 6));
   const safePage = Math.min(page, vrPages - 1);
   const assembly = !presenting || activeModule === 'vr';
+  if (spectating && activeModule === 'vr' && !presenting) return <SpectatorView onExit={() => setSpectating(false)} />;
   return <><div className="vr-launch" style={{ padding: '8px 16px' }}><button className="vr-primary" disabled={!supported || !renderer || pending || presenting} onClick={() => void enter()}>{pending ? 'Conectando…' : `Entrar em VR · ${activeModule === 'product' ? 'Produto no Goodpack' : activeModule === 'road' ? 'Estufagem' : 'Montagem MB6'}`}</button> <small>{xrStatus}</small> {activeModule === 'vr' && <button onClick={()=>tutorialGo(-1)}>Tutorial de locomoção</button>}</div>
     {!presenting && activeModule === 'vr' && tutorialStep !== -2 && <section className="locomotion-preview" aria-label="Tutorial de locomoção">
       <h2>{tutorialStep === -1 ? 'Tutorial de locomoção' : tutorialStep === 8 ? 'Pronto para explorar' : (tutorialStep+1)+'/8 · '+TUTORIAL_STEPS[tutorialStep].title}</h2>
@@ -169,6 +174,8 @@ export function VRWorkspace({ activeModule, onNavigate }: { activeModule: Studio
 
     <aside className="vr-panel" hidden={activeModule !== 'vr'}><p className="vr-eyebrow">LOAD STUDIO · MONTAGEM</p><h1>Monte. Trave. Empilhe.</h1><p>MB6 · 1120 × 1220 × 1076 mm</p>
       <div className="vr-module-choice" aria-label="Módulo de interação"><button aria-pressed={module === 'desktop'} onClick={() => { setModule('desktop'); setTool('assemble'); }}>Desktop · Mouse</button><button aria-pressed={module === 'vr'} onClick={() => { setModule('vr'); setTool('assemble'); setHint('Esquerdo vira e avança/recua. Botão X abre a prancheta; direita seleciona.'); }}>VR · Headset</button></div>
+      <div className="vr-tools"><button disabled={presenting} onClick={() => { setSharing(false); setSpectating(true); }}>Modo espectador</button><button aria-pressed={sharing} onClick={() => setSharing(v => !v)}>{sharing ? 'Encerrar transmissão' : 'Transmitir sessão VR'}</button></div>
+      {sharing && <p role="status">Código: <strong>{spectatorHost.code}</strong><br/>{spectatorHost.status}</p>}
       <div className="vr-tools"><button onClick={() => { setTool('assemble'); dispatch({ type: 'start-filling' }); }} disabled={!!lab.filling && lab.filling !== 'sealed'}>Simular envase</button></div>
       <div className="vr-tools" aria-label="Navegação no desktop"><button className={walking ? 'vr-primary' : undefined} aria-pressed={walking} onClick={() => { setDesktopWalk(value => !value); setModule('desktop'); setTool('assemble'); setDragging(false); setView({ kind: 'overview', pose: { ...selected.pose } }); }}>{walking ? 'Voltar à montagem · Mouse' : 'Explorar galpão · WASD'}</button></div>
       {walking && <p><strong>Exploração em primeira pessoa:</strong> clique no cenário para controlar a visão com o mouse; WASD ou setas para caminhar; Shift para acelerar; Esc para liberar o cursor. Mire na peça, segure o botão esquerdo e mova o mouse para levantar portas ou operar o ferrolho.</p>}
@@ -210,6 +217,7 @@ export function VRWorkspace({ activeModule, onNavigate }: { activeModule: Studio
           <Label text={activeModule === 'vr' ? lab.message : data?.status ?? 'Carregando cenário'} position={[0, -0.22, 0.002]} width={0.42} />
           <Label text="Sair do VR" position={[0, -0.31, 0.002]} width={0.42} height={.09} action={() => void renderer?.xr.getSession()?.end()} />
         </XRInteraction>
+        <SpectatorBroadcast lab={lab} enabled={sharing && activeModule === 'vr'} connections={spectatorHost.connections} />
       </Canvas>
     </section>
   </main></>;

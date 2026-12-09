@@ -122,7 +122,7 @@ function Lever({ index, box, x, height, act, interaction, direction }: { index: 
       playAssemblySound('click'); clickPending.current = false;
     }
   });
-  return <group ref={root} position={[x, height - 0.035, 0.032]} {...gesture.events} userData={{ desktopGesture: gesture.desktopGesture, xrLever: { boxId: box.id, index, direction }, activate: () => operate(raised ? 'lower' : 'lift') }}>
+  return <group ref={root} position={[x, height - 0.035, 0.032]} {...gesture.events} userData={{ spectatorPart: 'lever:' + box.id + ':' + index, desktopGesture: gesture.desktopGesture, xrLever: { boxId: box.id, index, direction }, activate: () => operate(raised ? 'lower' : 'lift') }}>
     <Suspense fallback={<Part position={[0, 0, 0]} size={[0.15, 0.05, 0.014]} />}><LatchSupport direction={direction} /></Suspense>
     <Part position={[direction * 0.085, 0, 0.012]} size={[0.025, 0.045, 0.035]} color="#356b99" />
     <group ref={carriage}>
@@ -213,7 +213,7 @@ function Lid({ box, act, interaction }: { box: Assembly; act: (a: Action) => voi
       playAssemblySound('impact'); impactPending.current = false;
     }
   });
-  return <group ref={ref} position={initialPosition} {...gesture.events} userData={{ desktopGesture: gesture.desktopGesture, activate: () => act({ type: 'lid' }) }}>
+  return <group ref={ref} position={initialPosition} {...gesture.events} userData={{ spectatorPart: 'lid:' + box.id, desktopGesture: gesture.desktopGesture, activate: () => act({ type: 'lid' }) }}>
     <Part position={[0, 0, 0]} size={[MB6.w - 0.12, 0.012, MB6.d - 0.12]} color="#dfe7eb" highlight={gesture.hovered} />
   </group>;
 }
