@@ -174,7 +174,7 @@ export function FillingSimulation({ lab, dispatch, walking }: { lab: Lab; dispat
   });
 
   return <>
-    <group position={[.25,0,6.5]} rotation={[0,Math.PI,0]}>
+    <group position={[1.45,0,2.35]} rotation={[0,-Math.PI / 3,0]}>
       <mesh position={[0,.045,0]}><boxGeometry args={[.74,.09,.52]}/><meshStandardMaterial color="#142532" metalness={.45}/></mesh>
       <mesh position={[0,.56,-.07]}><boxGeometry args={[.28,1.05,.27]}/><meshStandardMaterial color="#294656" metalness={.45}/></mesh>
       <group position={[0,1.14,0]} rotation={[-.24,0,0]}>
