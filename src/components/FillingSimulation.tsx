@@ -4,7 +4,7 @@ import { BufferAttribute, BufferGeometry, DoubleSide, MathUtils, Vector3, type G
 import { MB6, type Action, type Lab } from '../utils/mb6Assembly';
 import { MB6_CONTAINER } from '../data/skus';
 import { WAREHOUSE } from '../utils/assemblyWarehouse';
-import { PanelText, TouchButton } from './TouchButton';
+import { PanelText } from './TouchButton';
 import type { FillSample } from './SpectatorView';
 
 const interior = MB6_CONTAINER.internalDimensions;
@@ -201,16 +201,6 @@ export function FillingSimulation({ lab, dispatch, walking, spectatorFill }: { l
   });
 
   return <>
-    <group position={[1.45,0,2.35]} rotation={[0,-Math.PI / 3,0]}>
-      <mesh position={[0,.045,0]}><boxGeometry args={[.74,.09,.52]}/><meshStandardMaterial color="#142532" metalness={.45}/></mesh>
-      <mesh position={[0,.56,-.07]}><boxGeometry args={[.28,1.05,.27]}/><meshStandardMaterial color="#294656" metalness={.45}/></mesh>
-      <group position={[0,1.14,0]} rotation={[-.24,0,0]}>
-        <mesh position={[0,0,-.065]}><boxGeometry args={[.76,.44,.13]}/><meshStandardMaterial color="#203947" metalness={.45}/></mesh>
-        <PanelText text="ENVASE MB6" width={.65} height={.08} position={[0,.125,.006]}/>
-        <TouchButton walkable text={stage === 'sealed' ? 'SIMULAR NOVAMENTE' : 'SIMULAR ENVASE'} width={.64} position={[0,-.04,.04]}
-          disabled={!!spectatorFill || (!!stage && stage !== 'sealed')} onPress={() => dispatch({ type:'start-filling' })}/>
-      </group>
-    </group>
     {stage && <group position={[x,1.75,z-.8]}>
       <PanelText text={lab.message} width={1.55} height={.13}/>
     </group>}

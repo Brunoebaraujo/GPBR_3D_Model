@@ -60,18 +60,18 @@ export function AssemblyChallenge({lab,dispatch}:{lab:Lab;dispatch:(a:Action)=>v
     setScores(next);setSaved(true);
     try{sessionStorage.setItem(cacheKey,JSON.stringify(next));}catch{/* In-memory scores remain available. */}
   };
-  if (lab.filling) return null;
   return <group>
     <group position={[-.85,0,3]} rotation={[0,Math.PI / 2,0]}>
       <mesh position={[0,.055,0]}><boxGeometry args={[1.25,.11,.75]}/><meshStandardMaterial color="#142532" metalness={.5} roughness={.4}/></mesh>
       <mesh position={[0,.55,-.12]}><boxGeometry args={[.5,1,.38]}/><meshStandardMaterial color="#294656" metalness={.45} roughness={.4}/></mesh>
       <group position={[0,1.18,0]} rotation={[-.3,0,0]}>
-        <mesh position={[0,0,-.07]}><boxGeometry args={[1.36,.95,.14]}/><meshStandardMaterial color="#203947" metalness={.5} roughness={.35}/></mesh>
+        <mesh position={[0,-.115,-.07]}><boxGeometry args={[1.36,1.18,.14]}/><meshStandardMaterial color="#203947" metalness={.5} roughness={.35}/></mesh>
         <PanelText text="MONTAGEM MB6" width={1.17} height={.10} position={[0,.35,.006]}/>
         <PanelText text={formatTime(elapsed)} width={1.17} height={.16} position={[0,.19,.006]}/>
-        <TouchButton text={started===null?'INICIAR':finished?'NOVO JOGO':'EM ANDAMENTO'} position={[-.32,-.02,.04]} disabled={started!==null && !finished} onPress={start}/>
+        <TouchButton text={started===null?'INICIAR':finished?'NOVO JOGO':'EM ANDAMENTO'} position={[-.32,-.02,.04]} disabled={!!lab.filling || (started!==null && !finished)} onPress={start}/>
         <TouchButton text="REINICIAR" position={[.32,-.02,.04]} color="#a94332" onPress={()=>dispatch({type:'reset'})}/>
-        {finished && !saved ? <>
+        <TouchButton walkable text={lab.filling === 'sealed' ? 'SIMULAR NOVAMENTE' : 'SIMULAR ENVASE'} position={[0,-.48,.04]} width={1.16} disabled={!!lab.filling && lab.filling !== 'sealed'} onPress={()=>dispatch({type:'start-filling'})}/>
+        {finished && !saved && !lab.filling ? <>
           <TouchButton text="DIGITAR NOME" position={[-.32,-.24,.04]} onPress={editName}/>
           <TouchButton text="SALVAR" position={[.32,-.24,.04]} disabled={!name.trim()} onPress={save}/>
         </> : <PanelText text={saved?'TEMPO SALVO NO PLACAR':'TOQUE COM A MÃO PARA APERTAR'} width={1.17} height={.09} position={[0,-.26,.006]}/>}
@@ -101,7 +101,7 @@ export function AssemblyChallenge({lab,dispatch}:{lab:Lab;dispatch:(a:Action)=>v
       {scores.length===0 && <Label text="Complete as duas caixas e registre seu tempo" position={[0,4.8,0]} width={3.2} height={.2}/>}
       {scores.map((s,i)=><Label key={i} text={`${i+1}. ${s.name}    ${formatTime(s.ms)}`} position={[0,4.8-i*.18,0]} width={3.2} height={.16}/>)}
     </group>
-    {complete && <Completed/>}
+    {complete && !lab.filling && <Completed/>}
 
   </group>;
 }
