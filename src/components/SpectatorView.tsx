@@ -20,6 +20,7 @@ function transform(o: Object3D, world = false): Transform {
   return { p: (world ? o.getWorldPosition(worldP) : o.position).toArray(), q: (world ? o.getWorldQuaternion(worldQ) : o.quaternion).toArray(), visible: o.visible };
 }
 function partKey(o: Object3D): string | undefined {
+  if (!o.userData) return undefined;
   if (typeof o.userData.xrBoxId === 'number') return 'box:' + o.userData.xrBoxId;
   const wall = o.userData.xrWall;
   if (wall) return 'wall:' + wall.boxId + ':' + wall.index;
@@ -88,7 +89,7 @@ export function SpectatorBroadcast({ lab, enabled, connections }: { lab: Lab; en
       const grip = gl.xr.getControllerGrip(i);
       return { ...transform(grip, true), visible: grip.visible && grip.children.some(child => child.visible) };
     });
-    const fill = scene.getObjectByName('mb6-filling-nozzle')?.userData.spectatorFill as FillSample | undefined;
+    const fill = scene.getObjectByName('mb6-filling-nozzle')?.userData?.spectatorFill as FillSample | undefined;
     const packet: Snapshot = { version: 1, lab, head, hands, parts, fill };
     connections.current.forEach(conn => { if (conn.open) { try { conn.send(packet); } catch { conn.close(); } } });
   });
