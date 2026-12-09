@@ -1,10 +1,11 @@
-import { useEffect, useMemo, useRef, useState } from 'react';
+import { useEffect, useMemo, useRef, useState, type MutableRefObject } from 'react';
 import { useFrame, useThree } from '@react-three/fiber';
 import { BufferAttribute, BufferGeometry, DoubleSide, MathUtils, Vector3, type Group } from 'three';
 import { MB6, type Action, type Lab } from '../utils/mb6Assembly';
 import { MB6_CONTAINER } from '../data/skus';
 import { WAREHOUSE } from '../utils/assemblyWarehouse';
 import { PanelText, TouchButton } from './TouchButton';
+import type { FillSample } from './SpectatorView';
 
 const interior = MB6_CONTAINER.internalDimensions;
 const floor = MB6.h - interior.height / 1000;
@@ -77,7 +78,7 @@ function Cap() {
   </>;
 }
 
-export function FillingSimulation({ lab, dispatch, walking }: { lab: Lab; dispatch: (action: Action) => void; walking: boolean }) {
+export function FillingSimulation({ lab, dispatch, walking, spectatorFill }: { lab: Lab; dispatch: (action: Action) => void; walking: boolean; spectatorFill?: MutableRefObject<FillSample | undefined> }) {
   const { gl, camera } = useThree();
   const stage = lab.filling;
   const { x, z } = lab.boxes[0].pose;
@@ -122,12 +123,32 @@ export function FillingSimulation({ lab, dispatch, walking }: { lab: Lab; dispat
       if (currentStage.current === stage && !requested.current) travel.current = stage === 'connect' ? parked : fillPort + .038;
     },
   });
-  const startScrew = () => { if (stage === 'cap' && hoseRetracted && screw.current < 0 && !requested.current) screw.current = 0; };
+  const startScrew = () => { if (!spectatorFill && stage === 'cap' && hoseRetracted && screw.current < 0 && !requested.current) screw.current = 0; };
   const canGrab = stage === 'connect' || stage === 'full';
   const visible = !!stage && stage !== 'assembly';
 
   useFrame((_, delta) => {
     if (!visible) { travel.current = WAREHOUSE.height - .25; volume.current = 0; lastShape.current = -1; return; }
+    if (spectatorFill) {
+      const sample = spectatorFill.current;
+      if (!sample) return;
+      travel.current = sample.travel; volume.current = sample.volume;
+      if (nozzle.current) nozzle.current.position.y = sample.travel;
+      if (cable.current) {
+        cable.current.position.y = sample.travel + nozzleHeight - .015;
+        cable.current.scale.y = Math.max(.02, WAREHOUSE.height - cable.current.position.y);
+      }
+      if (screwCap.current) {
+        screwCap.current.visible = sample.screw >= 0;
+        screwCap.current.position.y = .034 + .085 * (1 - Math.max(0,sample.screw));
+        screwCap.current.rotation.y = Math.max(0,sample.screw) * Math.PI * 4;
+      }
+      if (lastShape.current !== sample.volume) {
+        shapeLiner(film, sample.volume, true); shapeLiner(puree, sample.volume, false); lastShape.current = sample.volume;
+      }
+      if (hoseRetracted !== sample.hoseRetracted) setHoseRetracted(sample.hoseRetracted);
+      return;
+    }
     if (pendingAdvance.current) {
       pendingAdvance.current = false;
       // Commit outside the XR animation callback; avoid mutating scene during input traversal.
@@ -161,7 +182,10 @@ export function FillingSimulation({ lab, dispatch, walking }: { lab: Lab; dispat
       if (screw.current === 1) advance();
     }
     if (stage === 'sealed') travel.current = Math.min(WAREHOUSE.height - .25, travel.current + dt * 3);
-    if (nozzle.current) nozzle.current.position.y = travel.current;
+    if (nozzle.current) {
+      nozzle.current.position.y = travel.current;
+      nozzle.current.userData.spectatorFill = { travel: travel.current, volume: volume.current, screw: screw.current, hoseRetracted };
+    }
     if (cable.current) {
       cable.current.position.y = travel.current + nozzleHeight - .015;
       cable.current.scale.y = Math.max(.02, WAREHOUSE.height - cable.current.position.y);
@@ -181,7 +205,7 @@ export function FillingSimulation({ lab, dispatch, walking }: { lab: Lab; dispat
         <mesh position={[0,0,-.065]}><boxGeometry args={[.76,.44,.13]}/><meshStandardMaterial color="#203947" metalness={.45}/></mesh>
         <PanelText text="ENVASE MB6" width={.65} height={.08} position={[0,.125,.006]}/>
         <TouchButton walkable text={stage === 'sealed' ? 'SIMULAR NOVAMENTE' : 'SIMULAR ENVASE'} width={.64} position={[0,-.04,.04]}
-          disabled={!!stage && stage !== 'sealed'} onPress={() => dispatch({ type:'start-filling' })}/>
+          disabled={!!spectatorFill || (!!stage && stage !== 'sealed')} onPress={() => dispatch({ type:'start-filling' })}/>
       </group>
     </group>
     {stage && <group position={[x,1.75,z-.8]}>
